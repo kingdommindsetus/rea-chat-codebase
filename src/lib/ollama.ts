@@ -8,33 +8,42 @@ type Message = { role: "system" | "user" | "assistant" | "tool"; content: string
 type Chunk = { message?: { content?: string; tool_calls?: ToolCall[] }; done?: boolean; done_reason?: string; prompt_eval_count?: number; eval_count?: number; error?: string };
 
 async function request(messages: Message[], tools: unknown[], signal: AbortSignal): Promise<{ chunks: Chunk[]; response: Response }> {
-  const response = await fetch(`${config.ollama.baseUrl}/api/chat`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: config.ollama.model, messages, tools: tools.length ? tools : undefined, stream: true, options: { num_ctx: config.ollama.numCtx } }),
-    signal,
-  });
-  if (!response.ok) throw new Error(`Ollama returned ${response.status}`);
-  if (!response.body) throw new Error("Ollama returned no response body");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const chunks: Chunk[] = [];
-  let pending = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    pending += decoder.decode(value, { stream: true });
-    const lines = pending.split("\n");
-    pending = lines.pop() || "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const parsed = JSON.parse(line) as Chunk;
-      if (parsed.error) throw new Error(parsed.error);
-      chunks.push(parsed);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.ollama.timeoutMs);
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    const response = await fetch(`${config.ollama.baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: config.ollama.model, messages, tools: tools.length ? tools : undefined, stream: true, think: false, keep_alive: "5m", options: { num_ctx: config.ollama.numCtx } }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Ollama returned ${response.status}`);
+    if (!response.body) throw new Error("Ollama returned no response body");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const chunks: Chunk[] = [];
+    let pending = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split("\n");
+      pending = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const parsed = JSON.parse(line) as Chunk;
+        if (parsed.error) throw new Error(parsed.error);
+        chunks.push(parsed);
+      }
     }
+    if (pending.trim()) chunks.push(JSON.parse(pending) as Chunk);
+    return { chunks, response };
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", abort);
   }
-  if (pending.trim()) chunks.push(JSON.parse(pending) as Chunk);
-  return { chunks, response };
 }
 
 export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): AsyncGenerator<StreamEvent> {

@@ -35,7 +35,8 @@ export const config = {
   ollama: {
     baseUrl: (process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434").replace(/\/$/, ""),
     model,
-    numCtx: int(process.env.OLLAMA_NUM_CTX, 12288),
+    numCtx: int(process.env.OLLAMA_NUM_CTX, 4096),
+    timeoutMs: int(process.env.OLLAMA_TIMEOUT_MS, 60_000),
   },
   rea: {
     enabled: bool(process.env.REA_TOOLS_ENABLED),
