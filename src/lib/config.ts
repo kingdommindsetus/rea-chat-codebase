@@ -42,6 +42,7 @@ export const config = {
     command: process.env.REA_MCP_COMMAND?.trim() || "npx",
     args: splitArgs(process.env.REA_MCP_ARGS || "-y rea-agents@6.8.0 mcp"),
     allowlist: (process.env.REA_TOOLS || "").split(/\s+/).filter(Boolean),
+    toolTimeoutMs: int(process.env.REA_TOOL_TIMEOUT_MS, 45_000),
   },
   authRequired: Boolean(process.env.APP_PASSWORD?.trim()),
   maxMessages: int(process.env.CHAT_MAX_MESSAGES, 40),
