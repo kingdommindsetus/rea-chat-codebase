@@ -1,20 +1,17 @@
 {
-  "name": "rea-web",
-  "version": "0.1.0",
+  "name": "rea-chat-codebase",
+  "version": "0.2.0",
   "private": true,
-  "description": "Web chat for REA: a streaming Claude chat UI whose server holds the Anthropic API key and can drive REA's reverse engineering tools.",
   "type": "module",
+  "description": "Source-controlled REA Chat using the Astra team model and REA tools.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },
-  "engines": {
-    "node": ">=22"
-  },
+  "engines": { "node": ">=22" },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "next": "^16.4.4",
     "react": "^19.3.1",
@@ -31,3 +28,4 @@
     "typescript": "^5.9.3"
   }
 }
+

@@ -1,14 +1,12 @@
 import "server-only";
-import type Anthropic from "@anthropic-ai/sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { config } from "./config";
 
-type ReaState = { client: Client; tools: Anthropic.Tool[] };
+export type ReaTool = { name: string; description?: string; inputSchema: Record<string, unknown> };
+type ReaState = { client: Client; tools: ReaTool[] };
 
-// One REA MCP server process per web server process, started lazily and
-// restarted after it dies. Stored on globalThis so dev hot-reload reuses it.
-const g = globalThis as unknown as { __rea?: Promise<ReaState> | null };
+const globalState = globalThis as typeof globalThis & { __reaState?: Promise<ReaState> | null };
 
 async function start(): Promise<ReaState> {
   const transport = new StdioClientTransport({
@@ -17,25 +15,26 @@ async function start(): Promise<ReaState> {
     env: { ...(process.env as Record<string, string>) },
     stderr: "inherit",
   });
-  const client = new Client({ name: "rea-web", version: "0.1.0" });
-  transport.onclose = () => {
-    g.__rea = null;
-  };
+  const client = new Client({ name: "rea-chat", version: "0.2.0" });
+  transport.onclose = () => { globalState.__reaState = null; };
   await client.connect(transport);
   const listed = await client.listTools();
-  const allow = new Set(config.rea.allowlist);
-  const tools: Anthropic.Tool[] = listed.tools
-    .filter((t) => allow.size === 0 || allow.has(t.name))
-    .map((t) => ({
-      name: t.name,
-      description: (t.description ?? "").slice(0, 4000),
-      input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
-      eager_input_streaming: true,
-    }));
+  const allowed = new Set(config.rea.allowlist);
+  const tools = (listed.tools as Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>)
+    .filter((tool) => allowed.size === 0 || allowed.has(tool.name))
+    .map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema || { type: "object" } }));
   return { client, tools };
 }
 
 export async function getRea(): Promise<ReaState | null> {
   if (!config.rea.enabled) return null;
-  if (!g.__rea) {
-    g.__rea = ¶»§q«^
+  if (!globalState.__reaState) globalState.__reaState = start().catch((error) => { globalState.__reaState = null; throw error; });
+  return globalState.__reaState;
+}
+
+export async function callReaTool(name: string, input: Record<string, unknown>): Promise<unknown> {
+  const rea = await getRea();
+  if (!rea || !rea.tools.some((tool) => tool.name === name)) throw new Error(`REA tool is not allowlisted: ${name}`);
+  return rea.client.callTool({ name, arguments: input });
+}
+

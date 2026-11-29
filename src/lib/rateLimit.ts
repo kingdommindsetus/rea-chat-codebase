@@ -1,29 +1,21 @@
 import "server-only";
 
-// Simple in-memory sliding window. Good for a single server instance; use a
-// shared store (e.g. Redis) if you run several replicas.
-const hits = new Map<string, number[]>();
+type Bucket = { count: number; resetAt: number };
+const buckets = new Map<string, Bucket>();
 
-export function rateLimit(key: string, perMinute: number): { ok: boolean; retryAfter: number } {
+export function clientIp(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+export function rateLimit(key: string, max: number): { ok: true } | { ok: false; retryAfter: number } {
   const now = Date.now();
-  const windowStart = now - 60_000;
-  const list = (hits.get(key) ?? []).filter((t) => t > windowStart);
-  if (list.length >= perMinute) {
-    hits.set(key, list);
-    return { ok: false, retryAfter: Math.ceil((list[0] + 60_000 - now) / 1000) };
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + 60_000 });
+    return { ok: true };
   }
-  list.push(now);
-  hits.set(key, list);
-  if (hits.size > 10_000) {
-    for (const [k, v] of hits) if (!v.some((t) => t > windowStart)) hits.delete(k);
-  }
-  return { ok: true, retryAfter: 0 };
+  if (current.count >= max) return { ok: false, retryAfter: Math.max(1, Math.ceil((current.resetAt - now) / 1000)) };
+  current.count += 1;
+  return { ok: true };
 }
 
-export function clientIp(req: Request): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "local"
-  );
-}

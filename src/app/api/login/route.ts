@@ -1,18 +1,14 @@
-import { cookies } from "next/headers";
-import { checkPassword, createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth";
-import { authRequired } from "@/lib/config";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { NextResponse } from "next/server";
+import { passwordMatches, sessionCookie } from "@/lib/auth";
+import { config } from "@/lib/config";
 
-export const runtime = "nodejs";
-
-export async function POST(req: Request) {
-  if (!authRequired()) return Response.json({ ok: true });
-  const limit = rateLimit(`login:${clientIp(req)}`, 10);
-  if (!limit.ok) return Response.json({ error: "Too many attempts. Wait a minute." }, { status: 429 });
-  const body = (await req.json().catch(() => null)) as { password?: unknown } | null;
-  if (typeof body?.password !== "string" || !checkPassword(body.password)) {
-    return Response.json({ error: "Wrong password." }, { status: 401 });
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null) as { password?: string } | null;
+  if (!config.authRequired || passwordMatches(body?.password || "")) {
+    const response = NextResponse.json({ ok: true });
+    if (config.authRequired) response.cookies.set({ ...sessionCookie(), httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+    return response;
   }
-  (await cookies()).set(SESSION_COOKIE, createSessionToken(), sessionCookieOptions);
-  return Response.json({ ok: true });
+  return NextResponse.json({ error: "Invalid password." }, { status: 401 });
 }
+

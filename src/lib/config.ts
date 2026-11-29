@@ -1,41 +1,56 @@
 import "server-only";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
-function bool(v: string | undefined): boolean {
-  return /^(1|true|yes|on)$/i.test(v?.trim() ?? "");
+function bool(value: string | undefined): boolean {
+  return /^(1|true|yes|on)$/i.test(value?.trim() ?? "");
 }
 
-function int(v: string | undefined, fallback: number): number {
-  const n = Number.parseInt(v ?? "", 10);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
+function int(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function splitArgs(v: string): string[] {
-  const trimmed = v.trim();
+function splitArgs(value: string): string[] {
+  const trimmed = value.trim();
+  if (!trimmed) return [];
   if (trimmed.startsWith("[")) {
     const parsed: unknown = JSON.parse(trimmed);
-    if (Array.isArray(parsed) && parsed.every((a) => typeof a === "string")) return parsed;
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === "string")) return parsed;
     throw new Error("REA_MCP_ARGS JSON must be an array of strings");
   }
   return trimmed.split(/\s+/).filter(Boolean);
 }
 
-const reaEnabled = bool(process.env.REA_TOOLS_ENABLED);
-const effortEnv = process.env.CHAT_EFFORT?.trim() as Effort | undefined;
-
-// "ollama" runs on a local model; "anthropic" uses Claude. Default: Claude when a key is set, else Ollama.
 const providerEnv = process.env.CHAT_PROVIDER?.trim().toLowerCase();
-const provider: "anthropic" | "ollama" =
-  providerEnv === "ollama" || providerEnv === "anthropic"
-    ? providerEnv
-    : process.env.ANTHROPIC_API_KEY
-      ? "anthropic"
-      : "ollama";
+if (providerEnv && providerEnv !== "ollama") {
+  throw new Error("This build is Ollama-only; set CHAT_PROVIDER=ollama.");
+}
+
+const model = process.env.OLLAMA_MODEL?.trim() || process.env.CHAT_MODEL?.trim() || "qwen3:4b";
 
 export const config = {
-  provider,
-  model: process.env.CHAT_MODEL?.trim() || "claude-sonnet-5-5",
+  provider: "ollama" as const,
+  model,
   ollama: {
-    baseUrl: (process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434").replace(¶»§q«^
+    baseUrl: (process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434").replace(/\/$/, ""),
+    model,
+    numCtx: int(process.env.OLLAMA_NUM_CTX, 12288),
+  },
+  rea: {
+    enabled: bool(process.env.REA_TOOLS_ENABLED),
+    command: process.env.REA_MCP_COMMAND?.trim() || "npx",
+    args: splitArgs(process.env.REA_MCP_ARGS || "-y rea-agents@6.8.0 mcp"),
+    allowlist: (process.env.REA_TOOLS || "").split(/\s+/).filter(Boolean),
+  },
+  authRequired: Boolean(process.env.APP_PASSWORD?.trim()),
+  maxMessages: int(process.env.CHAT_MAX_MESSAGES, 40),
+  maxMessageChars: int(process.env.CHAT_MAX_MESSAGE_CHARS, 12000),
+  maxUploadBytes: int(process.env.MAX_UPLOAD_BYTES, 25 * 1024 * 1024),
+  rateLimitPerMinute: int(process.env.RATE_LIMIT_PER_MINUTE, 20),
+};
+
+export function activeModelLabel(): string {
+  return `Astra Â· ${config.model}`;
+}
+

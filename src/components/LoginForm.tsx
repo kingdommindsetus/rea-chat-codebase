@@ -1,45 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 
 export default function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    setBusy(false);
-    if (res.ok) window.location.href = "/";
-    else setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Sign in failed.");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const response = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+    if (!response.ok) { setError((await response.json()).error || "Unable to sign in."); return; }
+    window.location.href = "/";
   }
-
-  return (
-    <main className="login">
-      <form onSubmit={submit} className="login-card">
-        <h1>REA Chat</h1>
-        <p className="muted">Enter the access password to continue.</p>
-        <input
-          type="password"
-          autoFocus
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          aria-label="Password"
-        />
-        {error && <p className="error">{error}</p>}
-        <button type="submit" className="primary" disabled={busy || !password}>
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
-    </main>
-  );
+  return <main className="login-shell"><form className="login-card" onSubmit={submit}><p className="eyebrow">REA CHAT</p><h1>Sign in to Astra</h1><p>Private coding and reverse-engineering workspace.</p><input aria-label="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" autoFocus /><button type="submit">Continue</button>{error && <p className="error">{error}</p>}</form></main>;
 }
+
