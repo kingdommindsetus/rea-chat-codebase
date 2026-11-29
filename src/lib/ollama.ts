@@ -51,7 +51,7 @@ export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): 
   const messages: Message[] = [{ role: "system", content: systemPrompt(tools.length > 0) }, ...history];
   let inputTokens = 0;
   let outputTokens = 0;
-  for (let round = 0; round < 6; round += 1) {
+  for (let round = 0; round < config.rea.maxToolRounds; round += 1) {
     const result = await request(messages, tools, signal);
     const assistantText = result.chunks.map((chunk) => chunk.message?.content || "").join("");
     const toolCalls = result.chunks.flatMap((chunk) => chunk.message?.tool_calls || []);
