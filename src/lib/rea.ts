@@ -45,6 +45,21 @@ export async function getRea(): Promise<ReaState | null> {
 export async function callReaTool(name: string, input: Record<string, unknown>): Promise<unknown> {
   const rea = await getRea();
   if (!rea || !rea.tools.some((tool) => tool.name === name)) throw new Error(`REA tool is not allowlisted: ${name}`);
-  return rea.client.callTool({ name, arguments: input });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      rea.client.callTool({ name, arguments: input }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`REA tool timed out after ${config.rea.toolTimeoutMs}ms`)), config.rea.toolTimeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    // Drop a stuck client so the next request can start a clean MCP process.
+    globalState.__reaState = null;
+    void rea.client.close().catch(() => undefined);
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
