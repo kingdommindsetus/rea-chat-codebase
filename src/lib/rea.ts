@@ -9,10 +9,20 @@ type ReaState = { client: Client; tools: ReaTool[] };
 const globalState = globalThis as typeof globalThis & { __reaState?: Promise<ReaState> | null };
 
 async function start(): Promise<ReaState> {
+  // Vercel functions do not provide the default npm home used by npx.
+  // Keep the package cache in the writable temp volume so the MCP process can
+  // bootstrap without requiring a persistent home directory or secrets.
+  const runtimeEnv: Record<string, string> = process.env.VERCEL
+    ? {
+        HOME: "/tmp",
+        NPM_CONFIG_CACHE: "/tmp/npm-cache",
+        NPM_CONFIG_UPDATE_NOTIFIER: "false",
+      }
+    : {};
   const transport = new StdioClientTransport({
     command: config.rea.command,
     args: config.rea.args,
-    env: { ...(process.env as Record<string, string>) },
+    env: { ...(process.env as Record<string, string>), ...runtimeEnv },
     stderr: "inherit",
   });
   const client = new Client({ name: "rea-chat", version: "0.2.0" });
