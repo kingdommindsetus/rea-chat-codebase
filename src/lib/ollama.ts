@@ -7,7 +7,12 @@ type ToolCall = { function: { name: string; arguments: Record<string, unknown> |
 type Message = { role: "system" | "user" | "assistant" | "tool"; content: string; tool_calls?: ToolCall[]; tool_name?: string };
 type Chunk = { message?: { content?: string; tool_calls?: ToolCall[] }; done?: boolean; done_reason?: string; prompt_eval_count?: number; eval_count?: number; error?: string };
 
-async function request(messages: Message[], tools: unknown[], signal: AbortSignal): Promise<{ chunks: Chunk[]; response: Response }> {
+function shouldLoadRea(history: ChatTurn[]): boolean {
+  const latest = history.at(-1)?.content.toLowerCase() || "";
+  return /\b(inspect|analy[sz]e|reverse engineer|web page|canvas|artifact|bundle|reconstruct|source code|codebase|build)\b/.test(latest);
+}
+
+async function* request(messages: Message[], tools: unknown[], signal: AbortSignal): AsyncGenerator<Chunk> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.ollama.timeoutMs);
   const abort = () => controller.abort();
@@ -35,11 +40,10 @@ async function request(messages: Message[], tools: unknown[], signal: AbortSigna
         if (!line.trim()) continue;
         const parsed = JSON.parse(line) as Chunk;
         if (parsed.error) throw new Error(parsed.error);
-        chunks.push(parsed);
+        yield parsed;
       }
     }
-    if (pending.trim()) chunks.push(JSON.parse(pending) as Chunk);
-    return { chunks, response };
+    if (pending.trim()) yield JSON.parse(pending) as Chunk;
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
@@ -48,7 +52,7 @@ async function request(messages: Message[], tools: unknown[], signal: AbortSigna
 
 export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): AsyncGenerator<StreamEvent> {
   let tools: Array<{ type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } }> = [];
-  if (config.rea.enabled) {
+  if (config.rea.enabled && shouldLoadRea(history)) {
     try {
       const rea = await getRea();
       tools = (rea?.tools || []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description || "", parameters: tool.inputSchema } }));
@@ -61,15 +65,19 @@ export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): 
   let inputTokens = 0;
   let outputTokens = 0;
   for (let round = 0; round < config.rea.maxToolRounds; round += 1) {
-    const result = await request(messages, tools, signal);
-    const assistantText = result.chunks.map((chunk) => chunk.message?.content || "").join("");
-    const toolCalls = result.chunks.flatMap((chunk) => chunk.message?.tool_calls || []);
-    inputTokens += result.chunks.at(-1)?.prompt_eval_count || 0;
-    outputTokens += result.chunks.at(-1)?.eval_count || 0;
-    if (assistantText) yield { type: "text", text: assistantText };
+    const chunks: Chunk[] = [];
+    for await (const chunk of request(messages, tools, signal)) {
+      chunks.push(chunk);
+      if (chunk.error) throw new Error(chunk.error);
+      if (chunk.message?.content) yield { type: "text", text: chunk.message.content };
+    }
+    const assistantText = chunks.map((chunk) => chunk.message?.content || "").join("");
+    const toolCalls = chunks.flatMap((chunk) => chunk.message?.tool_calls || []);
+    inputTokens += chunks.at(-1)?.prompt_eval_count || 0;
+    outputTokens += chunks.at(-1)?.eval_count || 0;
     messages.push({ role: "assistant", content: assistantText, tool_calls: toolCalls.length ? toolCalls : undefined });
     if (!toolCalls.length) {
-      yield { type: "done", stopReason: result.chunks.at(-1)?.done_reason || "stop", usage: { input: inputTokens, output: outputTokens } };
+      yield { type: "done", stopReason: chunks.at(-1)?.done_reason || "stop", usage: { input: inputTokens, output: outputTokens } };
       return;
     }
     for (const [index, call] of toolCalls.entries()) {

@@ -35,16 +35,13 @@ export const config = {
   ollama: {
     baseUrl: (process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434").replace(/\/$/, ""),
     model,
-    numCtx: int(process.env.OLLAMA_NUM_CTX, 4096),
-    timeoutMs: int(process.env.OLLAMA_TIMEOUT_MS, 60_000),
+    numCtx: int(process.env.OLLAMA_NUM_CTX, 12288),
   },
   rea: {
     enabled: bool(process.env.REA_TOOLS_ENABLED),
     command: process.env.REA_MCP_COMMAND?.trim() || "npx",
     args: splitArgs(process.env.REA_MCP_ARGS || "-y rea-agents@6.8.0 mcp"),
     allowlist: (process.env.REA_TOOLS || "").split(/\s+/).filter(Boolean),
-    toolTimeoutMs: int(process.env.REA_TOOL_TIMEOUT_MS, 15_000),
-    maxToolRounds: int(process.env.REA_MAX_TOOL_ROUNDS, 2),
   },
   authRequired: Boolean(process.env.APP_PASSWORD?.trim()),
   maxMessages: int(process.env.CHAT_MAX_MESSAGES, 40),
