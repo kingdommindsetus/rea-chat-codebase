@@ -28,6 +28,8 @@ if (providerEnv && providerEnv !== "ollama") {
 }
 
 const model = process.env.OLLAMA_MODEL?.trim() || process.env.CHAT_MODEL?.trim() || "qwen3:4b";
+const codingRepo = "kingdommindsetus/rea-chat-codebase";
+const codingBranch = "main";
 
 export const config = {
   provider: "ollama" as const,
@@ -45,6 +47,11 @@ export const config = {
     allowlist: (process.env.REA_TOOLS || "").split(/\s+/).filter(Boolean),
     toolTimeoutMs: int(process.env.REA_TOOL_TIMEOUT_MS, 15_000),
     maxToolRounds: int(process.env.REA_MAX_TOOL_ROUNDS, 2),
+  },
+  coding: {
+    enabled: Boolean(process.env.GITHUB_TOKEN?.trim() && process.env.APP_PASSWORD?.trim() && process.env.SESSION_SECRET?.trim() && process.env.APPROVAL_SECRET?.trim() && process.env.GITHUB_REPO?.trim() === codingRepo && (process.env.GITHUB_BRANCH?.trim() || "main") === codingBranch),
+    repo: codingRepo,
+    branch: codingBranch,
   },
   authRequired: Boolean(process.env.APP_PASSWORD?.trim()),
   maxMessages: int(process.env.CHAT_MAX_MESSAGES, 40),

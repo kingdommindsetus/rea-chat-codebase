@@ -1,5 +1,6 @@
 import "server-only";
 import { config } from "./config";
+import { callCodingTool, codingTools, isCodingTool, type CodingTool } from "./coding";
 import { callReaTool, getRea } from "./rea";
 import { errorMessage, systemPrompt, type ChatTurn, type StreamEvent } from "./agent";
 
@@ -51,17 +52,20 @@ async function* request(messages: Message[], tools: unknown[], signal: AbortSign
 }
 
 export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): AsyncGenerator<StreamEvent> {
-  let tools: Array<{ type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } }> = [];
+  let tools: CodingTool[] = codingTools();
   if (config.rea.enabled && shouldLoadRea(history)) {
     try {
       const rea = await getRea();
-      tools = (rea?.tools || []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description || "", parameters: tool.inputSchema } }));
+      tools = [
+        ...tools,
+        ...(rea?.tools || []).map((tool) => ({ type: "function" as const, function: { name: tool.name, description: tool.description || "", parameters: tool.inputSchema } })),
+      ];
     } catch (error) {
       yield { type: "notice", message: `REA tools are unavailable (${errorMessage(error)}). Answering without them.` };
     }
   }
 
-  const messages: Message[] = [{ role: "system", content: systemPrompt(tools.length > 0) }, ...history];
+  const messages: Message[] = [{ role: "system", content: systemPrompt(Boolean(config.rea.enabled && tools.some((tool) => !tool.function.name.startsWith("coding_"))), config.coding.enabled) }, ...history];
   let inputTokens = 0;
   let outputTokens = 0;
   for (let round = 0; round < config.rea.maxToolRounds; round += 1) {
@@ -86,9 +90,13 @@ export async function* runOllamaChat(history: ChatTurn[], signal: AbortSignal): 
       const id = `${name}-${round}-${index}`;
       yield { type: "tool_start", id, name, input };
       try {
-        const output = await callReaTool(name, input);
+        const output = isCodingTool(name) ? await callCodingTool(name, input) : await callReaTool(name, input);
         const preview = JSON.stringify(output).slice(0, 4000);
         messages.push({ role: "tool", tool_name: name, content: preview });
+        if (isCodingTool(name) && typeof output === "object" && output && "status" in output && (output as { status?: unknown }).status === "awaiting_approval") {
+          const pending = output as unknown as { approvalToken: string; repo: string; baseBranch: string; baseCommitSha: string; proposalBranch: string; message: string; summary: string; files: Array<{ path: string; bytes: number; before: string; content: string }> };
+          yield { type: "change_proposed", approvalToken: pending.approvalToken, repo: pending.repo, baseBranch: pending.baseBranch, baseCommitSha: pending.baseCommitSha, proposalBranch: pending.proposalBranch, message: pending.message, summary: pending.summary, files: pending.files };
+        }
         yield { type: "tool_end", id, name, ok: true, preview };
       } catch (error) {
         const preview = errorMessage(error);

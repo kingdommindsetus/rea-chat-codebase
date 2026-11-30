@@ -19,6 +19,16 @@ h1, h2, p { margin-top: 0; } h1 { font-size: 30px; margin-bottom: 0; letter-spac
 .message .role { color: var(--accent); font-size: 12px; font-weight: 700; margin-bottom: 4px; } .message.user .content { background: #202a43; border-radius: 12px 12px 2px 12px; padding: 12px 14px; white-space: pre-wrap; }
 .message.assistant .content { color: #dce5fb; } .content p { margin-bottom: 12px; } .content pre { overflow: auto; background: #0a0d14; border: 1px solid var(--line); border-radius: 8px; padding: 12px; } .content code { font-size: .9em; }
 .tool-line { border-top: 1px solid var(--line); padding-top: 12px; }
+.change-card { border: 1px solid #536aa8; background: rgba(32, 42, 67, .72); border-radius: 12px; padding: 16px; margin-top: 20px; }
+.change-card h2 { font-size: 18px; margin: 8px 0; }
+.change-card p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.change-card details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.change-card summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.change-card pre { max-height: 280px; overflow: auto; background: #0a0d14; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12px; white-space: pre-wrap; }
+.change-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.change-actions button { border: 0; border-radius: 10px; background: var(--good); color: #08120d; font-weight: 800; padding: 11px 14px; }
+.change-actions button.secondary { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.success { color: var(--good); font-size: 13px; }
 .composer { border-top: 1px solid var(--line); display: flex; gap: 12px; padding: 16px; align-items: end; } textarea, input { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #0b0f18; color: var(--text); padding: 12px; outline: none; } textarea:focus, input:focus { border-color: var(--accent); } .composer button, .login-card button { border: 0; border-radius: 10px; background: var(--accent); color: #0b0d12; font-weight: 800; padding: 12px 18px; } button:disabled { opacity: .5; cursor: not-allowed; }
 .error { color: var(--danger); font-size: 13px; } .panel-error { padding: 0 16px 16px; margin: 0; } .loading { padding-top: 20vh; text-align: center; color: var(--muted); }
 .login-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; } .login-card { width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; } .login-card p:not(.eyebrow):not(.error) { color: var(--muted); } .login-card input { margin: 18px 0 12px; } .login-card button { width: 100%; }
